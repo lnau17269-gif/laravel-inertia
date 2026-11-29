@@ -1,70 +1,79 @@
 <?php
 
+// Mendefinisikan namespace controller untuk aplikasi Laravel
 namespace App\Http\Controllers;
 
+// Mengimpor form request untuk validasi saat membuat data post baru
 use App\Http\Requests\StorePostRequest;
+// Mengimpor form request untuk validasi saat memperbarui data post
 use App\Http\Requests\UpdatePostRequest;
+// Mengimpor model Post
 use App\Models\Post;
+// Mengimpor tipe kembalian RedirectResponse untuk pengalihan halaman
 use Illuminate\Http\RedirectResponse;
+// Mengimpor kelas Request untuk menangani permintaan HTTP
 use Illuminate\Http\Request;
+// Mengimpor kelas Inertia untuk merender komponen halaman frontend
 use Inertia\Inertia;
+// Mengimpor tipe kembalian Response dari Inertia
 use Inertia\Response;
 
+// Mendefinisikan kelas PostController untuk operasi CRUD data post
 class PostController extends Controller
 {
-    public function index(Request $request): Response
+    // Method untuk menampilkan halaman daftar post
+    public function index(Request \$request): Response
     {
+        // Memanggil helper privat untuk merender halaman indeks tanpa post terpilih
         return $this->renderIndex($request);
     }
 
+    // Helper privat untuk memproses filter, paginasi, dan merender halaman indeks post
     private function renderIndex(Request $request, ?Post $selectedPost = null): Response
     {
-        $filters = $request->validate([
+        // Memvalidasi parameter query pencarian, kolom pengurutan, dan arah pengurutan
+        $filters =$request->validate([
+            // Parameter pencarian opsional berupa string maksimal 100 karakter
             'search' => ['nullable', 'string', 'max:100'],
+            // Kolom pengurutan opsional yang hanya boleh bernilai title, created_at, atau updated_at
             'sort' => ['nullable', 'in:title,created_at,updated_at'],
+            // Arah pengurutan opsional yang hanya boleh bernilai asc atau desc
             'direction' => ['nullable', 'in:asc,desc'],
         ]);
 
-        $posts = $request->user()->posts()
-            ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(
-                fn ($query) => $query->where('title', 'like', "%{$search}%")->orWhere('content', 'like', "%{$search}%")
+        // Mengambil data post milik user dengan filter pencarian, pengurutan, dan paginasi 10 item per halaman
+        $posts =$request->user()->posts()
+            // Menerapkan filter pencarian pada kolom title atau content jika parameter search diisi
+            ->when($filters['search'] ?? null, fn ($query, $search) =>$query->where(
+                fn ($query) =>$query->where('title', 'like', "%{$search}\%")->orWhere('content', 'like', "\%{$search}%")
             ))
-            ->orderBy($filters['sort'] ?? 'created_at', $filters['direction'] ?? 'desc')
+            // Mengurutkan hasil berdasarkan kolom dan arah yang dipilih (atau default-nya)
+            ->orderBy($filters['sort'] ?? 'created_at',$filters['direction'] ?? 'desc')
+            // Membagi hasil menjadi 10 data per halaman
             ->paginate(10)
+            // Mempertahankan query string pada link paginasi
             ->withQueryString();
 
+        // Merender halaman Inertia 'Posts/Index' beserta daftar post, filter aktif, dan post terpilih
         return Inertia::render('Posts/Index', [
-            'posts' => $posts,
-            'filters' => ['search' => $filters['search'] ?? '', 'sort' => $filters['sort'] ?? 'created_at', 'direction' => $filters['direction'] ?? 'desc'],
-            'selectedPost' => $selectedPost,
+            // Data post hasil filter dan paginasi
+            'posts' => \$posts,
+            // Nilai filter aktif dengan nilai default jika kosong
+            'filters' => ['search' => \$filters['search'] ?? '', 'sort' => $filters['sort'] ?? 'created_at', 'direction' =>$filters['direction'] ?? 'desc'],
+            // Data post yang sedang dipilih (opsional, digunakan pada tampilan detail/show)
+            'selectedPost' => \$selectedPost,
         ]);
     }
 
-    public function show(Request $request, int $post): Response
+    // Method untuk menampilkan halaman indeks dengan satu post tertentu sebagai post terpilih
+    public function show(Request $request, int$post): Response
     {
-        $selectedPost = $request->user()->posts()->findOrFail($post);
+        // Mencari post milik user berdasarkan ID atau melempar 404 jika tidak ditemukan
+        \$selectedPost = $request->user()->posts()->findOrFail($post);
 
-        return $this->renderIndex($request, $selectedPost);
+        // Merender tampilan indeks sambil menyertakan post yang dipilih
+        return \$this->renderIndex($request,$selectedPost);
     }
 
-    public function store(StorePostRequest $request): RedirectResponse
-    {
-        $request->user()->posts()->create($request->validated());
-
-        return redirect()->route('posts.index')->with('success', 'Post berhasil ditambahkan.');
-    }
-
-    public function update(UpdatePostRequest $request, int $post): RedirectResponse
-    {
-        $request->user()->posts()->findOrFail($post)->update($request->validated());
-
-        return redirect()->route('posts.index')->with('success', 'Post berhasil diperbarui.');
-    }
-
-    public function destroy(Request $request, int $post): RedirectResponse
-    {
-        $request->user()->posts()->findOrFail($post)->delete();
-
-        return redirect()->route('posts.index')->with('success', 'Post berhasil dihapus.');
-    }
-}
+    // Method untuk menyimpan data post baru ke database
+    public function store(StorePostRequest $request): RedirectResponse { // Membuat record post baru yang terhubung dengan user yang sedang login menggunakan data tervalidasi $
